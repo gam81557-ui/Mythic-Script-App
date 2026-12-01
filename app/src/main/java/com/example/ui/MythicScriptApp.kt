@@ -58,7 +58,7 @@ fun MythicScriptApp(
 ) {
     val appContext = LocalContext.current.applicationContext
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val adGateState by UnityAdManager.gateState.collectAsStateWithLifecycle()
+    val adGateState by StartIoAdManager.gateState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     DisposableEffect(lifecycleOwner, viewModel) {
@@ -112,12 +112,12 @@ fun MythicScriptApp(
     }
 
     // The ViewModel gates downloads, Inject/Re-inject and Restore through this one callback.
-    // UnityAdManager owns the ad request, the 15s countdown and the exactly-once continuation.
+    // StartIoAdManager owns the ad request, the 15s countdown and the exactly-once continuation.
     DisposableEffect(viewModel, appContext) {
-        UnityAdManager.onGateAttached()
+        StartIoAdManager.onGateAttached()
         val gate: (() -> Unit) -> Boolean = { onProceed ->
-            UnityAdManager.onGateRequested()
-            UnityAdManager.showRewardedThenDownload(appContext) { onProceed() }
+            StartIoAdManager.onGateRequested()
+            StartIoAdManager.showRewardedThenDownload(appContext) { onProceed() }
         }
         viewModel.adGate = gate
         onDispose {

@@ -30,17 +30,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
-import com.example.ui.UnityAdGateState
+import com.example.ui.AdGateState
 
 /**
- * Blocking glass overlay shown while the Unity action gate waits for an ad.
+ * Blocking glass overlay shown while the Start.io action gate waits for an ad.
  *
  * The dialog cannot be dismissed by the back button or by tapping the scrim, so duplicate
  * Inject/Re-inject/Restore taps cannot start a second action. The countdown disappears as soon
- * as Unity starts showing an ad, or when the gate finishes/fails and the action proceeds.
+ * as Start.io starts showing an ad, or when the gate finishes/fails and the action proceeds.
  */
 @Composable
-fun AdGateLoadingDialog(state: UnityAdGateState) {
+fun AdGateLoadingDialog(state: AdGateState) {
     if (!state.visible) return
 
     Dialog(

@@ -4,7 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import com.example.ui.UnityAdGateState
+import com.example.ui.AdGateState
 import com.example.ui.components.AdGateLoadingDialog
 import com.example.ui.theme.MythicScriptTheme
 import org.junit.Rule
@@ -25,7 +25,7 @@ class AdGateUiTest {
         composeRule.setContent {
             MythicScriptTheme {
                 AdGateLoadingDialog(
-                    state = UnityAdGateState(
+                    state = AdGateState(
                         visible = true,
                         secondsRemaining = 15,
                         totalSeconds = 15,

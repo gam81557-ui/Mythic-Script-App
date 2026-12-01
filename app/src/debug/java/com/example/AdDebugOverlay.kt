@@ -15,17 +15,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.UnityAdDebugState
-import com.example.ui.UnityAdManager
+import com.example.ui.StartIoAdDebugState
+import com.example.ui.StartIoAdManager
 
 @Composable
 internal fun AdDebugOverlay(modifier: Modifier = Modifier) {
-    val state by UnityAdManager.debugState.collectAsStateWithLifecycle()
+    val state by StartIoAdManager.debugState.collectAsStateWithLifecycle()
     AdDebugPanel(state = state, modifier = modifier)
 }
 
 @Composable
-private fun AdDebugPanel(state: UnityAdDebugState, modifier: Modifier = Modifier) {
+private fun AdDebugPanel(state: StartIoAdDebugState, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .padding(6.dp)
@@ -45,7 +45,6 @@ private fun AdDebugPanel(state: UnityAdDebugState, modifier: Modifier = Modifier
             state.net,
             state.banner,
             state.rewarded,
-            state.interstitial,
             state.gate,
             "reason=${state.reason}",
         ).filter { it.isNotBlank() }.forEach { line ->
@@ -59,14 +58,8 @@ private fun AdDebugPanel(state: UnityAdDebugState, modifier: Modifier = Modifier
                 maxLines = 4,
             )
         }
-        if (
-            state.reason == "INIT_TIMEOUT" ||
-            state.reason == "INIT_NO_CALLBACK" ||
-            state.reason == "INIT_STUCK_INITIALIZING" ||
-            state.reason == "INIT_RETRY_BLOCKED_INITIALIZING" ||
-            state.reason.startsWith("INIT_FAIL")
-        ) {
-            TextButton(onClick = { UnityAdManager.retryInit() }) {
+        if (state.reason.startsWith("INIT_FAIL")) {
+            TextButton(onClick = { StartIoAdManager.retryInit() }) {
                 Text(text = "RETRY INIT", color = Color(0xFFFBBF24), fontSize = 9.sp)
             }
         }

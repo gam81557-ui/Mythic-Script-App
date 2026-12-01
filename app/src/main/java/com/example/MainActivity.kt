@@ -1,9 +1,8 @@
 package com.example
 
-import android.app.Activity
 import android.content.Context
 import android.os.Bundle
-import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
@@ -26,38 +25,31 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.localization.LocaleManager
 import com.example.ui.CompanionViewModel
 import com.example.ui.MythicScriptApp
-import com.example.ui.UnityAdManager
+import com.example.ui.StartIoAdManager
 import com.example.ui.components.GlassPillButton
 import com.example.ui.components.LiquidGlass
 import com.example.ui.components.LiquidGlassBackground
 import com.example.ui.components.LiquidGlassPanel
 import com.example.ui.theme.MythicScriptTheme
-import com.unity3d.services.banners.BannerErrorInfo
-import com.unity3d.services.banners.BannerView
-import com.unity3d.services.banners.UnityBannerSize
+import com.startapp.sdk.ads.banner.Banner
+import com.startapp.sdk.ads.banner.BannerListener
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -78,8 +70,8 @@ class MainActivity : ComponentActivity() {
                 android.graphics.Color.TRANSPARENT,
             ),
         )
-        UnityAdManager.init(this)
-        UnityAdManager.preload(this)
+        StartIoAdManager.init(this)
+        StartIoAdManager.preload(this)
 
         setContent {
             val viewModel: CompanionViewModel = viewModel()
@@ -89,7 +81,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(retryCount) {
                 status = STATUS_CHECKING
                 delay(800)
-                status = if (UnityAdManager.isOnline(this@MainActivity)) {
+                status = if (StartIoAdManager.isOnline(this@MainActivity)) {
                     STATUS_ONLINE
                 } else {
                     STATUS_OFFLINE
@@ -133,10 +125,7 @@ class MainActivity : ComponentActivity() {
                                 )
                             }
                         }
-                        UnityBanner(
-                            activity = this@MainActivity,
-                            enabled = status == STATUS_ONLINE,
-                        )
+                        StartIoBanner()
                     }
                     AdDebugOverlay(modifier = Modifier.align(Alignment.TopEnd))
                 }
@@ -146,14 +135,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        UnityAdManager.onActivityResumed(this)
+        StartIoAdManager.preload(this)
     }
 
     override fun onDestroy() {
-        // Locale changes recreate the activity. Keep the Unity session alive across that
-        // configuration change; only tear it down when the activity is really finishing.
+        // Locale changes recreate the activity; only release the ad flow when really finishing.
         if (isFinishing) {
-            UnityAdManager.release()
+            StartIoAdManager.release()
         }
         super.onDestroy()
     }
@@ -198,139 +186,55 @@ private fun StatusScreen(content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun UnityBanner(activity: Activity, enabled: Boolean) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val initialized by UnityAdManager.isInitialized.collectAsStateWithLifecycle()
-    var loadAttempts by remember(activity) { mutableIntStateOf(0) }
-    var bannerLoaded by remember(activity) { mutableStateOf(false) }
-    var bannerLoading by remember(activity) { mutableStateOf(false) }
-    var listenerAttached by remember(activity) { mutableStateOf(false) }
-    val banner = remember(activity) {
-        BannerView(
-            activity,
-            UnityAdManager.BANNER_PLACEMENT,
-            UnityBannerSize(320, 50),
-        )
-    }
-
-    fun requestBannerLoad() {
-        if (!enabled || !initialized || !listenerAttached || bannerLoaded || bannerLoading) return
-        if (loadAttempts >= BANNER_MAX_LOAD_ATTEMPTS) return
-        loadAttempts++
-        bannerLoading = true
-        UnityAdManager.onBannerLoading()
-        runCatching { banner.load() }
-            .onFailure { error ->
-                bannerLoading = false
-                UnityAdManager.onBannerFailed("LOAD_EXCEPTION", error.message.orEmpty())
-            }
-    }
-
-    DisposableEffect(activity) {
-        banner.setListener(object : BannerView.IListener {
-            override fun onBannerLoaded(banner: BannerView) {
-                bannerLoaded = true
-                bannerLoading = false
-                UnityAdManager.onBannerLoaded()
-            }
-
-            override fun onBannerShown(banner: BannerView) {
-                bannerLoaded = true
-                bannerLoading = false
-                UnityAdManager.onBannerShown()
-            }
-
-            override fun onBannerClick(banner: BannerView) = Unit
-
-            override fun onBannerFailedToLoad(
-                banner: BannerView,
-                errorInfo: BannerErrorInfo,
-            ) {
-                bannerLoaded = false
-                bannerLoading = false
-                UnityAdManager.onBannerFailed(
-                    errorInfo.errorCode.toString(),
-                    errorInfo.errorMessage.orEmpty(),
-                )
-            }
-
-            override fun onBannerLeftApplication(banner: BannerView) = Unit
-        })
-        listenerAttached = true
-
-        onDispose {
-            runCatching { banner.setListener(null) }
-            runCatching { banner.destroy() }
-        }
-    }
-
-    // Only load after Unity initialization completes and the screen has passed its
-    // connectivity gate. Calling load() earlier can be silently dropped by the SDK.
-    LaunchedEffect(enabled, initialized, listenerAttached, activity) {
-        if (enabled && initialized && listenerAttached && !bannerLoaded && !bannerLoading) {
-            if (loadAttempts >= BANNER_MAX_LOAD_ATTEMPTS) loadAttempts = 0
-            requestBannerLoad()
-        }
-    }
-
-    // A load can fail to produce either callback (especially on a flaky network).
-    // Retry a bounded number of times, then leave the container in place.
-    LaunchedEffect(enabled, initialized, listenerAttached, activity, loadAttempts) {
-        if (!enabled || !initialized || !listenerAttached || bannerLoaded || loadAttempts == 0 ||
-            loadAttempts >= BANNER_MAX_LOAD_ATTEMPTS
-        ) {
-            return@LaunchedEffect
-        }
-        delay(BANNER_RETRY_DELAY_MS)
-        if (enabled && !bannerLoaded && initialized && listenerAttached &&
-            loadAttempts < BANNER_MAX_LOAD_ATTEMPTS
-        ) {
-            bannerLoading = false
-            requestBannerLoad()
-        }
-    }
-
-    // Re-check when the user returns to the screen, but never reload a shown banner.
-    DisposableEffect(lifecycleOwner, activity, enabled) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && enabled && initialized && listenerAttached &&
-                !bannerLoaded && !bannerLoading
-            ) {
-                if (loadAttempts >= BANNER_MAX_LOAD_ATTEMPTS) loadAttempts = 0
-                requestBannerLoad()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+internal fun StartIoBanner() {
+    val initialized by StartIoAdManager.isInitialized.collectAsStateWithLifecycle()
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
-            .testTag("unity_banner_container"),
+            .testTag("startio_banner_container"),
         contentAlignment = Alignment.Center,
     ) {
-        AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(BannerHeight),
-            factory = { context ->
-                FrameLayout(context).apply {
-                    addView(
-                        banner,
-                        FrameLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            Gravity.CENTER,
-                        ),
-                    )
-                }
-            },
-        )
+        if (initialized) {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BannerHeight),
+                factory = { context ->
+                    StartIoAdManager.onBannerLoading()
+                    FrameLayout(context).apply {
+                        addView(
+                            Banner(
+                                context,
+                                object : BannerListener {
+                                    override fun onReceiveAd(view: View) {
+                                        StartIoAdManager.onBannerLoaded()
+                                    }
+
+                                    override fun onFailedToReceiveAd(view: View) {
+                                        StartIoAdManager.onBannerFailed("onFailedToReceiveAd")
+                                    }
+
+                                    override fun onImpression(view: View) {
+                                        StartIoAdManager.onBannerShown()
+                                    }
+
+                                    override fun onClick(view: View) = Unit
+                                },
+                            ).apply {
+                                layoutParams = FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                            },
+                        )
+                    }
+                },
+            )
+        } else {
+            Spacer(Modifier.height(BannerHeight))
+        }
     }
 }
-
-private const val BANNER_MAX_LOAD_ATTEMPTS = 3
-private const val BANNER_RETRY_DELAY_MS = 15_000L
